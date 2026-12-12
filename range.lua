@@ -1,6 +1,6 @@
 --[[
     MATCHA · ULV CHEATS
-    - Bullet TP: Teletransporta el proyectil a la cabeza del objetivo.
+    - Bullet TP: Polling loop para cazar proyectiles.
     - Car Boost: Fuerza física al vehículo.
 ]]
 
@@ -8,7 +8,7 @@ UI.AddTab("ulv cheats", function(tab)
     local bullet_sec = tab:Section("Combat", "Left")
     bullet_sec:Toggle("ulv_tp", "Bullet TP", true)
     bullet_sec:SliderInt("ulv_tp_fov", "TP FOV", 10, 500, 200)
-    bullet_sec:Tip("Agarra el objetivo más cercano a la mira")
+    bullet_sec:Tip("Teletransporta la bala al enemigo más cercano a la mira")
 
     local car_sec = tab:Section("Vehicle", "Right")
     car_sec:Toggle("ulv_car_boost", "Car Boost", true)
@@ -24,7 +24,7 @@ local current_target = nil
 
 task.spawn(function()
     while true do
-        task.wait(0.05) -- Actualiza el target 20 veces por segundo
+        task.wait(0.05) -- 20 veces por segundo
         if not UI.GetValue("ulv_tp") then
             current_target = nil
         else
@@ -53,31 +53,35 @@ task.spawn(function()
     end
 end)
 
--- ── 2. Interceptar y teletransportar la bala ──
-workspace.DescendantAdded:Connect(function(part)
-    if not UI.GetValue("ulv_tp") or not current_target then return end
-    
-    -- Filtramos para agarrar solo proyectiles/balas
-    if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" and part.Name ~= "Head" then
-        -- Si la parte es chica (balas suelen medir menos de 3 studs)
-        if part.Size.Magnitude < 5 then
-            -- Lo teletransportamos directo a la cabeza del enemigo
-            part.CFrame = CFrame.new(current_target.Position)
-            part.AssemblyLinearVelocity = Vector3.zero
-            
-            -- Si la bala tiene una función de impacto, la forzamos
-            pcall(function()
-                part.Touched:Connect(function(hit)
-                    if hit.Parent == current_target.Parent then
-                        part.CFrame = CFrame.new(current_target.Position)
+-- ── 2. Interceptar y teletransportar la bala (POLLING) ──
+-- Tabla débil para no llenar la memoria con las balas viejas
+local known_bullets = setmetatable({}, {__mode = "k"})
+
+task.spawn(function()
+    while true do
+        task.wait(0.01) -- Revisa el Workspace 100 veces por segundo
+        if UI.GetValue("ulv_tp") and current_target then
+            -- Buscamos en los hijos directos del Workspace
+            for _, part in ipairs(workspace:GetChildren()) do
+                if part:IsA("BasePart") and not known_bullets[part] then
+                    
+                    -- Filtramos basura (personajes, mapa, etc)
+                    if part.Size.Magnitude < 5 and part.Name ~= "HumanoidRootPart" and part.Name ~= "Head" then
+                        known_bullets[part] = true
+                        
+                        -- Teleport a la cabeza del target
+                        pcall(function()
+                            part.CFrame = CFrame.new(current_target.Position)
+                            part.AssemblyLinearVelocity = Vector3.zero
+                        end)
                     end
-                end)
-            end)
+                end
+            end
         end
     end
 end)
 
--- ── 3. Car Boost (El que ya te servía) ──
+-- ── 3. Car Boost ──
 local run = game:GetService("RunService")
 run.Heartbeat:Connect(function()
     if not UI.GetValue("ulv_car_boost") then return end
