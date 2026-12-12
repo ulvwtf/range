@@ -1,105 +1,95 @@
 --[[
-    MATCHA · SPUD TURBO (Integración nativa UI.AddTab)
-    - Pestaña "Spud Turbo" en el menú de Matcha.
-    - Sección Bullet: Range, Speed, Magic Toggle.
-    - Sección Vehicle: Turbo Toggle, Speed Slider, Keybind.
+    MATCHA · ULV CHEATS (Native UI)
+    Pestaña oficial en Matcha con Magic Bullet, Range y Car Boost.
 ]]
 
--- ── 1. Registrar la pestaña en el menú de Matcha ──
-UI.AddTab("Spud Turbo", function(tab)
-    -- Sección de Balas
+-- ── 1. Construcción del Menú Nativo ──
+UI.AddTab("ulv cheats", function(tab)
     local bullet_sec = tab:Section("Bullet Mods", "Left")
-    bullet_sec:Toggle("spud_bullet_on", "Enabled", true)
-    bullet_sec:SliderInt("spud_bullet_range", "Range", 1000, 50000, 10000)
-    bullet_sec:SliderInt("spud_bullet_speed", "Speed", 500, 10000, 5000)
-    bullet_sec:Toggle("spud_magic_on", "Magic Bullet", true)
-    bullet_sec:Tip("Ignora colisiones (si el juego lo permite)")
+    bullet_sec:Toggle("ulv_magic", "Magic Bullet", true)
+    bullet_sec:SliderInt("ulv_range", "Bullet Range", 1000, 50000, 10000)
+    bullet_sec:SliderInt("ulv_speed", "Bullet Speed", 1000, 15000, 5000)
 
-    -- Sección de Vehículo
-    local vehicle_sec = tab:Section("Vehicle", "Right")
-    vehicle_sec:Toggle("spud_vehicle_on", "Turbo Enabled", true)
-    local kb = vehicle_sec:Keybind("spud_vehicle_kb", 0x56, "toggle") -- V key
-    kb:AddToHotkey("Turbo", "spud_vehicle_on")
-    vehicle_sec:SliderInt("spud_vehicle_speed", "Speed", 100, 2000, 500)
-    vehicle_sec:Tip("Ajusta la velocidad máxima del turbo")
+    local car_sec = tab:Section("Vehicle", "Right")
+    car_sec:Toggle("ulv_car_boost", "Car Boost", true)
+    car_sec:SliderInt("ulv_car_speed", "Boost Speed", 100, 3000, 800)
 end)
 
--- ── 2. Lógica de Balas (GC) ──
+-- ── 2. Lógica de Balas ──
 local bullet_keys = {
-    "Range", "range", "BulletRange", "MaxRange", "MaxDistance",
-    "Speed", "BulletSpeed", "MuzzleVelocity", "Velocity",
-    "RaycastDistance", "HitDistance", "Lifetime", "Life"
+    "Range", "range", "BulletRange", "MaxRange", "MaxDistance", 
+    "Speed", "BulletSpeed", "MuzzleVelocity", "Velocity", 
+    "Lifetime", "Life"
 }
-local cache_bullet, last_scan = nil, 0
+local cache_bullet = nil
 
-local function scan_bullets()
-    local ok, c = pcall(getgc, bullet_keys)
-    if ok then cache_bullet, last_scan = c, tick() end
-end
+local function update_bullets()
+    if not cache_bullet then return end
+    
+    -- Fallbacks en caso de que el UI no cargue a tiempo
+    local is_magic = UI.GetValue("ulv_magic")
+    local range_val = UI.GetValue("ulv_range") or 10000
+    local speed_val = UI.GetValue("ulv_speed") or 5000
 
-local function apply_bullets()
-    -- Usamos UI.GetValue para leer los widgets en tiempo real
-    if not UI.GetValue("spud_bullet_on") or not cache_bullet then return end
-
-    local range_val = UI.GetValue("spud_bullet_range")
-    local speed_val = UI.GetValue("spud_bullet_speed")
-    local magic_on = UI.GetValue("spud_magic_on")
-
-    local vals = {}
+    local v = {}
     for _, k in ipairs(bullet_keys) do
-        if k == "Lifetime" or k == "Life" then
-            vals[k] = 60.0
-        elseif k == "Speed" or k == "BulletSpeed" or k == "Velocity" or k == "MuzzleVelocity" then
-            vals[k] = speed_val
+        if k:lower():find("life") then
+            v[k] = 60.0
+        elseif k:lower():find("speed") or k:lower():find("vel") then
+            v[k] = speed_val
         else
-            vals[k] = range_val
+            v[k] = range_val
         end
     end
 
-    pcall(applygc, cache_bullet, vals)
+    pcall(applygc, cache_bullet, v)
 
-    -- Magic bullet: intenta desactivar colisiones (puede no funcionar en todos los juegos)
-    if magic_on then
+    if is_magic then
+        -- Intenta atravesar colisiones
         pcall(setgc, "CanCollide", false)
     end
 end
 
--- ── 3. Lógica del Turbo (Física del Vehículo) ──
+task.spawn(function()
+    while true do
+        task.wait(10) -- Escaneo del GC cada 10 segundos
+        local ok, c = pcall(getgc, bullet_keys)
+        if ok then cache_bullet = c end
+    end
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(0.1) -- Aplicación rápida para que el juego no lo resetee
+        update_bullets()
+    end
+end)
+
+-- ── 3. Lógica del Car Boost ──
 local Players = game:GetService("Players")
 local LP = Players.LocalPlayer
 local run = game:GetService("RunService")
 
 run.Heartbeat:Connect(function()
-    if not UI.GetValue("spud_vehicle_on") then return end
-
+    if not UI.GetValue("ulv_car_boost") then return end
+    
     local char = LP.Character
     if char then
         local seat = char:FindFirstChildOfClass("VehicleSeat") or char:FindFirstChildOfClass("Seat")
         if seat then
             local vehicle = seat:FindFirstAncestorOfClass("Model")
             if vehicle then
-                local base = vehicle.PrimaryPart or vehicle:FindFirstChild("Base") or vehicle:FindFirstChild("Body")
+                -- Busca la parte principal del auto
+                local base = vehicle.PrimaryPart or vehicle:FindFirstChild("Base") or vehicle:FindFirstChild("Body") or vehicle:FindFirstChild("Chassis")
                 if base and base.AssemblyLinearVelocity then
                     local vel = base.AssemblyLinearVelocity
-                    if vel.Magnitude > 5 then -- Solo aplica si ya hay movimiento
-                        local max_speed = UI.GetValue("spud_vehicle_speed")
-                        -- Multiplica la velocidad actual, pero con un techo
-                        local new_speed = math.min(vel.Magnitude * 3, max_speed)
-                        base.AssemblyLinearVelocity = vel.Unit * new_speed
+                    -- Solo aplica si el auto se está moviendo
+                    if vel.Magnitude > 2 then
+                        local target_speed = UI.GetValue("ulv_car_speed") or 800
+                        base.AssemblyLinearVelocity = vel.Unit * target_speed
                     end
                 end
             end
         end
-    end
-end)
-
--- ── 4. Loop de memoria para balas ──
-task.spawn(function()
-    while not LP do task.wait(0.5) end
-    scan_bullets()
-    while true do
-        task.wait(0.1)
-        if tick() - last_scan >= 10 then scan_bullets() end
-        apply_bullets()
     end
 end)
