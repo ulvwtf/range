@@ -1,12 +1,14 @@
 --[[
-    MATCHA · RANGE BALAS (GC) - FIXED
+    MATCHA · RANGE BALAS (GC) — v2
+    Usa events.on("character_created") para respawns (API nativa de Matcha).
+    Fallback a polling si events no está disponible.
 ]]
 
 local CONFIG = {
-    refresh = 10,    -- segundos entre escaneos del GC
-    tick    = 0.5,   -- segundos entre re-aplicaciones
-    dry_run = false, 
-    verbose = true,  
+    refresh = 10,
+    tick    = 0.5,
+    dry_run = false,
+    verbose = true,
 }
 
 local GROUPS = {
@@ -118,6 +120,7 @@ local function apply()
     return n
 end
 
+-- ── Obtener LocalPlayer de forma segura ──
 local Players = game:GetService("Players")
 local LP = Players.LocalPlayer
 while not LP do
@@ -128,20 +131,42 @@ end
 rescan("inicio")
 print("[range] aplicado: " .. apply() .. " valor(es)")
 
--- FIX: Polling en vez de CharacterAdded.CharacterAdded:Connect
-local lastChar = LP.Character
-task.spawn(function()
-    while task.wait(1) do
-        if LP.Character ~= lastChar then
-            lastChar = LP.Character
-            task.wait(2) -- deja cargar las tablas del arma
-            rescan("respawn (poll)")
-            print("[range] aplicado: " .. apply() .. " valor(es)")
-        end
-    end
-end)
+-- ── Respawn: events.on (nativo de Matcha) con fallback a polling ──
+local function onRespawn()
+    task.wait(2)
+    rescan("respawn")
+    print("[range] aplicado: " .. apply() .. " valor(es)")
+end
 
--- Loop principal: re-aplica barato, re-escanea caro.
+local hooked = false
+if type(events) == "table" and type(events.on) == "function" then
+    local ok, err = pcall(function()
+        events.on("character_created", function(e)
+            onRespawn()
+        end)
+    end)
+    if ok then
+        hooked = true
+        print("[range] respawn hook: events.on('character_created')")
+    else
+        print("[range] events.on falló: " .. tostring(err) .. " — usando polling")
+    end
+end
+
+if not hooked then
+    local lastChar = LP.Character
+    task.spawn(function()
+        while task.wait(1) do
+            if LP.Character ~= lastChar then
+                lastChar = LP.Character
+                onRespawn()
+            end
+        end
+    end)
+    print("[range] respawn hook: polling cada 1s")
+end
+
+-- ── Loop principal ──
 task.spawn(function()
     while true do
         task.wait(CONFIG.tick)
