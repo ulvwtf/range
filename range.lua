@@ -1,25 +1,33 @@
 --[[
-    MATCHA · ROBRUSH SPUD MENU (Range + No Recoil)
-    UI dibujada con Drawing API. Valores ajustados para RobRush.
+    MATCHA · ROBRUSH SPUD MENU (v3)
+    - Apaga recoil, spreadX, spreadY, pointKick, bodyKick.
+    - Hotkeys: [R] Recoil, [T] Range, [RightShift] Mostrar/Ocultar UI.
 ]]
 
 local state = {
     range_enabled = true,
     range_val     = 10000,
     no_recoil     = true,
+    ui_visible    = true
 }
 
--- Agregamos los nombres exactos que encontró el decompilador.
 local GROUPS = {
-    -- Rango y distancia
+    -- Rango
     { keys = {"Range", "range", "BulletRange", "MaxRange", "WeaponRange", "ProjectileRange", "RangeStuds", "MaxDistance", "TravelDistance"} },
-    -- Vida y velocidad del proyectil
+    -- Proyectil
     { keys = {"Lifetime", "life", "BulletLifetime", "ProjectileLifetime", "BulletLife", "TimeToLive"} },
     { keys = {"Speed", "BulletSpeed", "ProjectileSpeed", "MuzzleVelocity", "BulletVelocity", "ProjectileVelocity"} },
-    -- Dispersión (Spread)
+    -- Dispersión
     { keys = {"Spread", "spread", "SpreadAngle", "BulletDrop", "ProjectileDrop", "DropCompensation"} },
-    -- Recoil (¡AHORA EN MINÚSCULAS!)
-    { keys = {"recoil", "Recoil", "RecoilAmount", "VerticalRecoil", "HorizontalRecoil", "CameraRecoil", "RecoilKick", "RecoilPitch", "RecoilYaw", "RecoilModifier", "WeaponRecoil", "GunRecoil", "RecoilCamera", "RecoilV", "RecoilH", "RecoilX", "RecoilY", "RecoilMult", "RecoilPower"} }
+    -- Recoil Principal + Variables del CombatClient
+    { keys = {
+        "recoil", "Recoil", "RecoilAmount", "VerticalRecoil", "HorizontalRecoil", 
+        "CameraRecoil", "RecoilKick", "RecoilPitch", "RecoilYaw", "RecoilModifier", 
+        "WeaponRecoil", "GunRecoil", "RecoilCamera", "RecoilV", "RecoilH", 
+        "RecoilX", "RecoilY", "RecoilMult", "RecoilPower",
+        -- Variables que encontramos en el decompilado:
+        "spreadX", "spreadY", "spread", "pointKick", "bodyKick", "cameraShake"
+    } }
 }
 
 local ALL_KEYS = {}
@@ -37,11 +45,11 @@ local function rescan(reason)
         cache, lastScan = c, tick()
         local recoil_count = 0
         for _, e in ipairs(c) do
-            if e.key:lower():find("recoil") then
+            if e.key:lower():find("recoil") or e.key:find("spread") then
                 recoil_count = recoil_count + 1
             end
         end
-        print(string.format("[range] getgc (%s): %d entradas | Recoil encontrado: %d", reason, #c, recoil_count))
+        print(string.format("[range] getgc (%s): %d entradas | Recoil/Spread: %d", reason, #c, recoil_count))
     end
 end
 
@@ -57,7 +65,7 @@ local function apply()
     end
 
     if state.no_recoil then
-        -- Setea a 0 todas las variantes de recoil (minúscula y mayúscula)
+        -- Forzamos a 0 todo lo que huela a recoil o spread
         for _, k in ipairs(GROUPS[5].keys) do v[k] = 0.0 end
     end
 
@@ -86,96 +94,78 @@ end)
 -- ── Loop de Memoria ──
 task.spawn(function()
     while true do
-        task.wait(0.5)
+        task.wait(0.1) -- Más rápido para contrarrestar el BindToRenderStep del juego
         if tick() - lastScan >= 10 then rescan("refresh") end
         apply()
     end
 end)
 
--- ── UI (Drawing API) ──
-local menu_x, menu_y = 50, 50
-local menu_w, menu_h = 260, 180
-
-local bg = Drawing.new("Square")
-bg.Size = Vector2.new(menu_w, menu_h)
-bg.Position = Vector2.new(menu_x, menu_y)
-bg.Color = Color3.fromRGB(25, 25, 25)
-bg.Filled = true
-bg.Visible = true
-
-local title = Drawing.new("Text")
-title.Text = "Spud Menu | RobRush"
-title.Size = 16
-title.Position = Vector2.new(menu_x + 10, menu_y + 10)
-title.Color = Color3.fromRGB(180, 255, 180)
-title.Visible = true
-
-local range_txt = Drawing.new("Text")
-range_txt.Text = "[ON] Range: " .. tostring(state.range_val)
-range_txt.Size = 14
-range_txt.Position = Vector2.new(menu_x + 10, menu_y + 50)
-range_txt.Color = Color3.fromRGB(0, 255, 0)
-range_txt.Visible = true
-
-local recoil_txt = Drawing.new("Text")
-recoil_txt.Text = "[ON] No Recoil"
-recoil_txt.Size = 14
-recoil_txt.Position = Vector2.new(menu_x + 10, menu_y + 90)
-recoil_txt.Color = Color3.fromRGB(0, 255, 0)
-recoil_txt.Visible = true
-
-local function update_ui()
-    bg.Position = Vector2.new(menu_x, menu_y)
-    title.Position = Vector2.new(menu_x + 10, menu_y + 10)
-    range_txt.Position = Vector2.new(menu_x + 10, menu_y + 50)
-    recoil_txt.Position = Vector2.new(menu_x + 10, menu_y + 90)
-end
-
--- ── Input ──
+-- ── Hotkeys (Respaldo por si la UI no dibuja) ──
 local uis = game:GetService("UserInputService")
-local mouse = LP:GetMouse()
-
-local dragging = false
-local drag_offset = Vector2.new(0, 0)
-
 uis.InputBegan:Connect(function(input, gp)
     if gp then return end
-    if input.UserInputType == Enum.UserInputType.MouseButton1 then
-        local mx, my = mouse.X, mouse.Y
-        -- Drag
-        if mx >= menu_x and mx <= menu_x + menu_w and my >= menu_y and my <= menu_y + 30 then
-            dragging = true
-            drag_offset = Vector2.new(mx - menu_x, my - menu_y)
-        end
-        -- Toggle Range
-        if mx >= menu_x + 10 and mx <= menu_x + 150 and my >= menu_y + 45 and my <= menu_y + 65 then
-            state.range_enabled = not state.range_enabled
-            range_txt.Text = (state.range_enabled and "[ON] " or "[OFF] ") .. "Range: " .. tostring(state.range_val)
-            range_txt.Color = state.range_enabled and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
-        end
-        -- Toggle No Recoil
-        if mx >= menu_x + 10 and mx <= menu_x + 150 and my >= menu_y + 85 and my <= menu_y + 105 then
-            state.no_recoil = not state.no_recoil
-            recoil_txt.Text = state.no_recoil and "[ON] No Recoil" or "[OFF] No Recoil"
-            recoil_txt.Color = state.no_recoil and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
-        end
+    -- Tecla R (0x52) para Recoil
+    if input.KeyCode == Enum.KeyCode.R then
+        state.no_recoil = not state.no_recoil
+        print("[range] No Recoil: " .. (state.no_recoil and "ON" or "OFF"))
+    end
+    -- Tecla T (0x54) para Range
+    if input.KeyCode == Enum.KeyCode.T then
+        state.range_enabled = not state.range_enabled
+        print("[range] Range: " .. (state.range_enabled and "ON" or "OFF"))
+    end
+    -- RightShift para UI
+    if input.KeyCode == Enum.KeyCode.RightShift then
+        state.ui_visible = not state.ui_visible
+        print("[range] UI Visible: " .. (state.ui_visible and "ON" or "OFF"))
     end
 end)
 
-uis.InputEnded:Connect(function(input, gp)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 then
-        dragging = false
+-- ── UI (Drawing API con protección pcall) ──
+local ok_ui, err_ui = pcall(function()
+    local menu_x, menu_y = 50, 50
+    local menu_w, menu_h = 260, 180
+
+    local bg = Drawing.new("Square")
+    bg.Size = Vector2.new(menu_w, menu_h)
+    bg.Position = Vector2.new(menu_x, menu_y)
+    bg.Color = Color3.fromRGB(25, 25, 25)
+    bg.Filled = true
+    
+    local title = Drawing.new("Text")
+    title.Text = "Spud Menu | RobRush (R/T)"
+    title.Size = 16
+    title.Position = Vector2.new(menu_x + 10, menu_y + 10)
+    title.Color = Color3.fromRGB(180, 255, 180)
+    
+    local range_txt = Drawing.new("Text")
+    range_txt.Size = 14
+    range_txt.Position = Vector2.new(menu_x + 10, menu_y + 50)
+    
+    local recoil_txt = Drawing.new("Text")
+    recoil_txt.Size = 14
+    recoil_txt.Position = Vector2.new(menu_x + 10, menu_y + 90)
+
+    local function update_ui_loop()
+        while true do
+            task.wait(0.05)
+            bg.Visible = state.ui_visible
+            title.Visible = state.ui_visible
+            range_txt.Visible = state.ui_visible
+            recoil_txt.Visible = state.ui_visible
+            
+            if state.ui_visible then
+                range_txt.Text = (state.range_enabled and "[ON] " or "[OFF] ") .. "Range: " .. tostring(state.range_val)
+                range_txt.Color = state.range_enabled and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
+                
+                recoil_txt.Text = state.no_recoil and "[ON] No Recoil" or "[OFF] No Recoil"
+                recoil_txt.Color = state.no_recoil and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
+            end
+        end
     end
+    task.spawn(update_ui_loop)
 end)
 
-task.spawn(function()
-    while true do
-        if dragging then
-            local mx, my = mouse.X, mouse.Y
-            menu_x = mx - drag_offset.X
-            menu_y = my - drag_offset.Y
-            update_ui()
-        end
-        task.wait(0.01)
-    end
-end)
+if not ok_ui then
+    print("[range] Drawing API falló (UI desactivada). Usa R y T. Error: " .. tostring(err_ui))
+end
