@@ -1,34 +1,14 @@
 --[[
-    MATCHA · RANGE BALAS (GC)
-    ------------------------------------------------------------------
-    API usada (docs Matcha):
-      getgc(name | {names})            -> { {key, value, type, addr} }
-      applygc(cache, key|{values}, v?) -> int
-      task.wait(t)
-      Players.LocalPlayer.CharacterAdded
-
-    Cómo funciona:
-      1. getgc escanea el GC de Lua por nombre de key.
-      2. applygc reescribe solo valores cuyo tipo coincide (number).
-      3. getgc es lento -> se corre cada CONFIG.refresh segundos.
-         applygc es barato -> se corre cada CONFIG.tick segundos.
-      4. En respawn/cambio de arma las tablas se reconstruyen:
-         CharacterAdded fuerza un getgc nuevo.
-
-    Si el juego usa hitscan, manda "Range"/"MaxRange".
-    Si usa proyectil, manda lifetime + speed.
-    Si las balas atraviesan enemigos, baja speed y sube lifetime
-    (evita tunneling: sin CCD, un proyectil muy rápido salta hitboxes).
+    MATCHA · RANGE BALAS (GC) - FIXED
 ]]
 
 local CONFIG = {
     refresh = 10,    -- segundos entre escaneos del GC
     tick    = 0.5,   -- segundos entre re-aplicaciones
-    dry_run = false, -- true = solo escanea e imprime, no escribe
-    verbose = true,  -- imprime el resumen de cada escaneo
+    dry_run = false, 
+    verbose = true,  
 }
 
--- Grupos de keys candidatas. El primer escaneo dice cuáles existen.
 local GROUPS = {
     {
         label = "distancia",
@@ -63,7 +43,6 @@ local GROUPS = {
     },
 }
 
--- Aplanar keys y construir tabla de valores para applygc.
 local ALL_KEYS, VALUES = {}, {}
 for _, g in ipairs(GROUPS) do
     for _, k in ipairs(g.keys) do
@@ -139,7 +118,6 @@ local function apply()
     return n
 end
 
--- LocalPlayer puede ser nil si el script corre muy temprano.
 local Players = game:GetService("Players")
 local LP = Players.LocalPlayer
 while not LP do
@@ -150,11 +128,17 @@ end
 rescan("inicio")
 print("[range] aplicado: " .. apply() .. " valor(es)")
 
--- Respawn: las tablas del arma se reconstruyen -> cache nuevo.
-LP.CharacterAdded:Connect(function()
-    task.wait(2) -- deja cargar las tablas del arma
-    rescan("respawn")
-    print("[range] aplicado: " .. apply() .. " valor(es)")
+-- FIX: Polling en vez de CharacterAdded.CharacterAdded:Connect
+local lastChar = LP.Character
+task.spawn(function()
+    while task.wait(1) do
+        if LP.Character ~= lastChar then
+            lastChar = LP.Character
+            task.wait(2) -- deja cargar las tablas del arma
+            rescan("respawn (poll)")
+            print("[range] aplicado: " .. apply() .. " valor(es)")
+        end
+    end
 end)
 
 -- Loop principal: re-aplica barato, re-escanea caro.
