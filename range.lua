@@ -1,6 +1,6 @@
 --[[
-    MATCHA · SPUD MENU (Drawing API)
-    UI dibujada nativamente en pantalla. Arrastrable.
+    MATCHA · ROBRUSH SPUD MENU (Range + No Recoil)
+    UI dibujada con Drawing API. Valores ajustados para RobRush.
 ]]
 
 local state = {
@@ -9,12 +9,17 @@ local state = {
     no_recoil     = true,
 }
 
+-- Agregamos los nombres exactos que encontró el decompilador.
 local GROUPS = {
-    { keys = {"Range", "BulletRange", "MaxRange", "WeaponRange", "ProjectileRange", "RangeStuds", "MaxDistance", "TravelDistance"} },
-    { keys = {"BulletLifetime", "Lifetime", "ProjectileLifetime", "BulletLife", "TimeToLive"} },
-    { keys = {"BulletSpeed", "ProjectileSpeed", "MuzzleVelocity", "BulletVelocity", "ProjectileVelocity"} },
-    { keys = {"BulletDrop", "ProjectileDrop", "DropCompensation"} },
-    { keys = {"Recoil", "RecoilAmount", "VerticalRecoil", "HorizontalRecoil", "CameraRecoil", "RecoilKick", "RecoilPitch", "RecoilYaw", "RecoilModifier", "WeaponRecoil", "GunRecoil", "RecoilCamera", "RecoilV", "RecoilH", "RecoilX", "RecoilY", "RecoilMult", "RecoilPower"} }
+    -- Rango y distancia
+    { keys = {"Range", "range", "BulletRange", "MaxRange", "WeaponRange", "ProjectileRange", "RangeStuds", "MaxDistance", "TravelDistance"} },
+    -- Vida y velocidad del proyectil
+    { keys = {"Lifetime", "life", "BulletLifetime", "ProjectileLifetime", "BulletLife", "TimeToLive"} },
+    { keys = {"Speed", "BulletSpeed", "ProjectileSpeed", "MuzzleVelocity", "BulletVelocity", "ProjectileVelocity"} },
+    -- Dispersión (Spread)
+    { keys = {"Spread", "spread", "SpreadAngle", "BulletDrop", "ProjectileDrop", "DropCompensation"} },
+    -- Recoil (¡AHORA EN MINÚSCULAS!)
+    { keys = {"recoil", "Recoil", "RecoilAmount", "VerticalRecoil", "HorizontalRecoil", "CameraRecoil", "RecoilKick", "RecoilPitch", "RecoilYaw", "RecoilModifier", "WeaponRecoil", "GunRecoil", "RecoilCamera", "RecoilV", "RecoilH", "RecoilX", "RecoilY", "RecoilMult", "RecoilPower"} }
 }
 
 local ALL_KEYS = {}
@@ -30,7 +35,6 @@ local function rescan(reason)
     local ok, c = pcall(getgc, ALL_KEYS)
     if ok then
         cache, lastScan = c, tick()
-        -- Chequeo de Recoil
         local recoil_count = 0
         for _, e in ipairs(c) do
             if e.key:lower():find("recoil") then
@@ -53,6 +57,7 @@ local function apply()
     end
 
     if state.no_recoil then
+        -- Setea a 0 todas las variantes de recoil (minúscula y mayúscula)
         for _, k in ipairs(GROUPS[5].keys) do v[k] = 0.0 end
     end
 
@@ -99,7 +104,7 @@ bg.Filled = true
 bg.Visible = true
 
 local title = Drawing.new("Text")
-title.Text = "Spud Menu | Matcha"
+title.Text = "Spud Menu | RobRush"
 title.Size = 16
 title.Position = Vector2.new(menu_x + 10, menu_y + 10)
 title.Color = Color3.fromRGB(180, 255, 180)
