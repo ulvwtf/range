@@ -1,18 +1,18 @@
 --[[
-    MATCHA · ULV CHEATS (v9 - La definitiva)
-    - Car Boost: GC + Fuerza Física (a prueba de balas).
-    - Bullet TP: Camera:lookAt + mouse1click (Silent Aim real).
+    MATCHA · ULV CHEATS (v10 - Fixed)
+    - Car Boost: Física pura (exactamente el que te andaba).
+    - Bullet TP: Teletransporte de personaje al objetivo (TP Kill).
 ]]
 
 UI.AddTab("ulv cheats", function(tab)
     local bullet_sec = tab:Section("Combat", "Left")
-    bullet_sec:Toggle("ulv_tp", "Bullet TP", true)
+    bullet_sec:Toggle("ulv_tp", "Bullet TP (TP Kill)", true)
     bullet_sec:SliderInt("ulv_tp_fov", "TP FOV", 10, 800, 300)
-    bullet_sec:Tip("Gira la cámara y dispara directo a la cabeza")
+    bullet_sec:Tip("Te teletransporta al enemigo, dispara y vuelve")
 
     local car_sec = tab:Section("Vehicle", "Right")
     car_sec:Toggle("ulv_car_boost", "Car Boost", true)
-    car_sec:SliderInt("ulv_car_speed", "Boost Speed", 100, 5000, 1500)
+    car_sec:SliderInt("ulv_car_speed", "Boost Speed", 100, 5000, 800)
 end)
 
 local Players = game:GetService("Players")
@@ -60,82 +60,55 @@ task.spawn(function()
     end
 end)
 
--- ── 2. Bullet TP (Silent Aim con Camera:lookAt) ──
+-- ── 2. Bullet TP (Teletransporte Real) ──
 uis.InputBegan:Connect(function(input, gp)
     if gp then return end
     if input.UserInputType == Enum.UserInputType.MouseButton1 then
         if UI.GetValue("ulv_tp") and current_target then
-            local camera = workspace.CurrentCamera
-            if camera then
-                -- Guardamos la rotación actual de la cámara
-                local old_cframe = camera.CFrame
-                
-                -- Apuntamos la cámara directo a la cabeza del enemigo
-                pcall(function()
-                    camera:lookAt(camera.CFrame.Position, current_target.Position)
-                end)
-                
-                -- Hacemos el click
-                task.wait(0.01)
-                pcall(mouse1click)
-                
-                -- Devolvemos la cámara a donde estaba
-                task.wait(0.01)
-                pcall(function()
-                    camera.CFrame = old_cframe
-                end)
+            local char = LP.Character
+            if char then
+                local hrp = char:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    -- Guardamos la posición original
+                    local original_cframe = hrp.CFrame
+                    
+                    -- Teletransportamos al enemigo (2 studs detrás para no chocar)
+                    pcall(function()
+                        hrp.CFrame = current_target.CFrame * CFrame.new(0, 0, -2)
+                    end)
+                    
+                    -- Disparamos
+                    task.wait(0.05)
+                    pcall(mouse1click)
+                    
+                    -- Volvemos a nuestra posición
+                    task.wait(0.05)
+                    pcall(function()
+                        hrp.CFrame = original_cframe
+                    end)
+                end
             end
         end
     end
 end)
 
--- ── 3. Car Boost (GC + Física) ──
-local car_keys = {
-    "Speed", "MaxSpeed", "DriveSpeed", "TopSpeed", "VehicleSpeed", 
-    "Torque", "Acceleration", "Throttle", "Power", "EnginePower"
-}
-local car_cache = nil
-
--- Loop para escanear el GC (como el que te funcionaba)
-task.spawn(function()
-    while true do
-        task.wait(5)
-        if UI.GetValue("ulv_car_boost") then
-            local ok, c = pcall(getgc, car_keys)
-            if ok then car_cache = c end
-        end
-    end
-end)
-
--- Loop de física (para el empuje real)
+-- ── 3. Car Boost (EXACTAMENTE el que te funcionaba) ──
 run.Heartbeat:Connect(function()
     if not UI.GetValue("ulv_car_boost") then return end
     
-    local target_speed = UI.GetValue("ulv_car_speed") or 1500
-    
-    -- 1. Inyección por GC
-    if car_cache then
-        local v = {}
-        for _, k in ipairs(car_keys) do v[k] = target_speed end
-        pcall(applygc, car_cache, v)
-    end
-    
-    -- 2. Fuerza física al asiento y al chasis
     local char = LP.Character
     if char then
         local seat = char:FindFirstChildOfClass("VehicleSeat") or char:FindFirstChildOfClass("Seat")
         if seat then
             local vehicle = seat:FindFirstAncestorOfClass("Model")
             if vehicle then
-                -- Aplica al asiento
-                if seat.AssemblyLinearVelocity and seat.AssemblyLinearVelocity.Magnitude > 0.5 then
-                    seat.AssemblyLinearVelocity = seat.AssemblyLinearVelocity.Unit * target_speed
-                end
-                -- Aplica a la parte principal del auto
-                if vehicle.PrimaryPart and vehicle.PrimaryPart.AssemblyLinearVelocity then
-                    local vel = vehicle.PrimaryPart.AssemblyLinearVelocity
-                    if vel.Magnitude > 0.5 then
-                        vehicle.PrimaryPart.AssemblyLinearVelocity = vel.Unit * target_speed
+                local base = vehicle.PrimaryPart or vehicle:FindFirstChild("Base") or vehicle:FindFirstChild("Body")
+                if base and base.AssemblyLinearVelocity then
+                    local vel = base.AssemblyLinearVelocity
+                    -- El mismo umbral de 2 que usábamos cuando andaba
+                    if vel.Magnitude > 2 then
+                        local target_speed = UI.GetValue("ulv_car_speed") or 800
+                        base.AssemblyLinearVelocity = vel.Unit * target_speed
                     end
                 end
             end
